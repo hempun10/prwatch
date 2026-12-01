@@ -1,0 +1,71 @@
+#!/bin/zsh
+# prwatch: watch your open PRs; type `m 4081` to merge it once CI is green.
+# Usage: prwatch [pr...]          (PR numbers given here are queued for merge)
+#        prwatch --test           (check the CI-summary logic)
+# ponytail: polls gh every $PRWATCH_INTERVAL s (no webhook: needs a public URL); enable repo auto-merge to replace the queue.
+REPO=${PRWATCH_REPO:-aldcorporate/corporate-web-app}
+INTERVAL=${PRWATCH_INTERVAL:-30}
+
+# pass | fail | pending from a PR's statusCheckRollup (CheckRun: status/conclusion, StatusContext: state)
+CI='def ci: (.statusCheckRollup // []) as $c
+  | if ($c|length) == 0 then "pending"
+    elif any($c[]; (.conclusion // .state // "") | test("FAILURE|ERROR|CANCELLED|TIMED_OUT|ACTION_REQUIRED")) then "fail"
+    elif any($c[]; (.status // "COMPLETED") != "COMPLETED" or (.state // "") == "PENDING") then "pending"
+    else "pass" end;'
+
+if [[ $1 == --test ]]; then
+  t() { [[ $(print -r -- $1 | jq -r "$CI ci") == $2 ]] && print "ok   $2" || { print "FAIL want $2: $1"; exit 1 } }
+  t '{"statusCheckRollup":[]}' pending
+  t '{"statusCheckRollup":[{"status":"COMPLETED","conclusion":"SUCCESS"},{"status":"COMPLETED","conclusion":"SKIPPED"}]}' pass
+  t '{"statusCheckRollup":[{"status":"IN_PROGRESS","conclusion":""},{"status":"COMPLETED","conclusion":"SUCCESS"}]}' pending
+  t '{"statusCheckRollup":[{"status":"IN_PROGRESS","conclusion":""},{"status":"COMPLETED","conclusion":"FAILURE"}]}' fail
+  t '{"statusCheckRollup":[{"state":"PENDING"}]}' pending
+  t '{"statusCheckRollup":[{"state":"SUCCESS"}]}' pass
+  exit 0
+fi
+
+typeset -A last queue
+TAB=$'\t'
+typeset -a events
+for n in $@; queue[$n]=1
+
+notify() {
+  events+=("$(date +%H:%M) #$1 $2")
+  osascript -e "display notification \"$2\" with title \"PR #$1\"" &>/dev/null
+}
+
+while true; do
+  rows=$(gh pr list -R $REPO --author @me --state open \
+    --json number,title,baseRefName,reviewDecision,mergeStateStatus,statusCheckRollup \
+    --jq "$CI .[] | [.number, ci, .mergeStateStatus, (.reviewDecision // \"-\"), .baseRefName, .title[0:60]] | @tsv") \
+    || rows=""
+  table="PR${TAB}CI${TAB}STATE${TAB}REVIEW${TAB}BASE${TAB}TITLE"
+  for line in ${(f)rows}; do
+    IFS=$'\t' read -r n c s r b t <<< "$line"
+    [[ -n ${last[$n]} && ${last[$n]} != $c && $c != pending ]] && notify $n "CI $c"
+    last[$n]=$c
+    if (( ${+queue[$n]} )); then
+      if [[ $c == fail ]]; then
+        unset "queue[$n]"; notify $n "CI failed, merge cancelled"
+      elif [[ $c == pass && $s == CLEAN ]]; then
+        unset "queue[$n]"
+        if out=$(gh pr merge $n -R $REPO --merge 2>&1); then notify $n "merged"; else notify $n "merge refused: ${out//$'\n'/ }"; fi
+      fi
+    fi
+    (( ${+queue[$n]} )) && t="$t  [merge queued]"
+    table+=$'\n'"#$n$TAB$c$TAB$s$TAB$r$TAB$b$TAB$t"
+  done
+  clear
+  print "prwatch · $REPO · every ${INTERVAL}s · $(date +%H:%M:%S)\n"
+  [[ -z $rows ]] && print "(no open PRs, or gh failed; retrying)"
+  print -r -- $table | column -t -s $'\t'
+  (( ${#events} )) && print "\n${(F)events[-5,-1]}"
+  print -n "\nm <pr> merge when green · u <pr> cancel · enter refresh · q quit\n> "
+  if read -t $INTERVAL cmd arg; then
+    case $cmd in
+      m) [[ $arg == <-> ]] && queue[$arg]=1 ;;
+      u) unset "queue[$arg]" ;;
+      q) exit 0 ;;
+    esac
+  fi
+done
