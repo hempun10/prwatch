@@ -1,0 +1,20 @@
+# Keeps the pinned action commits and Go modules up to date through reviewed pull requests.
+# cooldown waits a week after a release before proposing it, so a bad release has time to be caught.
+version: 2
+updates:
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+    cooldown:
+      default-days: 7
+    groups:
+      actions:
+        patterns: ["*"]
+
+  - package-ecosystem: gomod
+    directory: /
+    schedule:
+      interval: weekly
+    cooldown:
+      default-days: 7

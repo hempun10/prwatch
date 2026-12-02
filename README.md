@@ -35,6 +35,12 @@ On macOS, if a browser download is blocked as coming from an "unverified develop
 
 With Go installed you can instead run `go install github.com/hempun10/prwatch@latest`.
 
+Every release file is signed with a [build provenance attestation](https://docs.github.com/en/actions/concepts/security/artifact-attestations). To check that a download was built from this repository by its release workflow:
+
+```sh
+gh attestation verify prwatch_*_<os>_<arch>.tar.gz -R hempun10/prwatch
+```
+
 ## Local setup
 
 ```sh
@@ -135,12 +141,18 @@ go build -o bin/prwatch .     # build into bin/ (ignored by git)
 | `model.go` | App state: polling, the merge queue, keys, the watch list |
 | `view.go` | Drawing the panels and the key bar |
 
-### Releasing
+### CI and releasing
 
-Push a version tag and GitHub Actions tests, builds and publishes the release with binaries for macOS, Linux and Windows (`.github/workflows/release.yml`):
+Every push to `main` and every pull request runs `gofmt`, `go vet` and the tests with the race detector (`.github/workflows/ci.yml`).
+
+To release, push a version tag of the form `vX.Y.Z`:
 
 ```sh
-git tag v0.2.0 && git push origin v0.2.0
+git tag v0.3.0 && git push origin v0.3.0
 ```
+
+`.github/workflows/release.yml` then tests, builds the binaries, signs a provenance attestation for each and publishes the release, with notes listing the commits since the previous tag. Write descriptive commit messages: they become the release notes.
+
+Actions are pinned to exact commits. Dependabot (`.github/dependabot.yml`) proposes updates weekly, a week after each upstream release, for actions and Go modules.
 
 Built with [Bubble Tea](https://github.com/charmbracelet/bubbletea).
