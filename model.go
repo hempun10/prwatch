@@ -39,6 +39,10 @@ type (
 		key string
 		err error
 	}
+	updatedMsg struct {
+		key string
+		err error
+	}
 	errMsg struct{ err error }
 )
 
@@ -91,6 +95,13 @@ func (m *model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			m.notify(msg.key, "merge refused: "+msg.err.Error())
 		} else {
 			m.notify(msg.key, "merged")
+		}
+		return m, m.refresh()
+	case updatedMsg:
+		if msg.err != nil {
+			m.say(m.short(msg.key) + " update failed: " + msg.err.Error())
+		} else {
+			m.say(m.short(msg.key) + " branch updated, CI will run again")
 		}
 		return m, m.refresh()
 	case errMsg:
@@ -214,6 +225,15 @@ func merge(key string) tea.Cmd {
 	}
 }
 
+// updateBranch brings a PR's branch up to date with its base, like GitHub's "Update branch" button.
+func updateBranch(key string) tea.Cmd {
+	return func() tea.Msg {
+		repo, n, _ := strings.Cut(key, "#")
+		_, err := gh("pr", "update-branch", n, "-R", repo)
+		return updatedMsg{key, err}
+	}
+}
+
 func open(key string) tea.Cmd {
 	return func() tea.Msg {
 		repo, n, _ := strings.Cut(key, "#")
@@ -268,6 +288,11 @@ func (m *model) press(msg tea.KeyMsg) tea.Cmd {
 	case "m":
 		if !m.watching && sel != nil {
 			return m.toggleMerge(sel.key)
+		}
+	case "u":
+		if !m.watching && sel != nil {
+			m.say(m.short(sel.key) + " updating branch…")
+			return updateBranch(sel.key)
 		}
 	}
 	return nil

@@ -62,3 +62,17 @@ func TestGroupsAndFilter(t *testing.T) {
 		t.Errorf("esc should clear the filter, showing %s", got)
 	}
 }
+
+func TestUpdateBranchKey(t *testing.T) {
+	m := &model{queue: map[string]bool{}, rows: []row{{key: "a/x#1", target: "a/x", pullRequest: pullRequest{Number: 1, State: "OPEN", MergeStateStatus: "BEHIND"}}}}
+	if cmd := m.press(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune("u")}); cmd == nil {
+		t.Fatal("u on a PR should start an update")
+	}
+	if !strings.Contains(strings.Join(m.events, "\n"), "a/x#1 updating branch") {
+		t.Errorf("events: %q", m.events)
+	}
+	m.Update(updatedMsg{key: "a/x#1"})
+	if !strings.Contains(m.events[len(m.events)-1], "branch updated") {
+		t.Errorf("events: %q", m.events)
+	}
+}

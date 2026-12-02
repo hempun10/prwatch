@@ -9,9 +9,10 @@ A lazygit-style terminal UI for your GitHub pull requests. Watch your repos and 
 - **Watch repos or single PRs.** A repo shows your open PRs in it; a PR link watches that one PR, whoever wrote it.
 - **Grouped views.** Projects are grouped by org, PRs by project. Press Enter on an org or project to show only its PRs.
 - **Merge when green.** Press `m` on a PR and prwatch merges it once every check passes and GitHub reports it mergeable. A failed or closed PR drops out of the queue.
+- **Update branch.** PRs that fall behind their base branch are tagged `[behind]`; press `u` to update the branch, like GitHub's "Update branch" button.
 - **CI details.** Every check of the selected PR, with its review and merge state.
 - **Notifications.** A macOS notification when a PR's CI passes or fails, and when a queued PR merges.
-- **API quota.** Your remaining GitHub API quota sits in the bottom bar, turning red when it runs low.
+- **API quota meter.** The bottom bar shows how much of your GitHub API quota is used, as a bar that goes green, yellow, then red as it runs out.
 - **GitHub Enterprise.** Paste a link from your company's GitHub server and it just works.
 
 ## Requirements
@@ -73,6 +74,7 @@ You can also pass targets when starting: `prwatch acme/web-app https://github.co
 | ←→, `h` `l` or Tab | Switch panel | Switch panel |
 | Enter | Open the PR in your browser | Show only this org's or project's PRs |
 | `m` | Merge when green (press again to cancel) | |
+| `u` | Update the PR's branch with its base branch | |
 | `o` | Open the PR in your browser | |
 | `d` | | Stop watching this project |
 | Esc | Show all PRs again | |
@@ -105,6 +107,7 @@ On every refresh, each queued PR is checked:
 | PR closed or merged elsewhere | any | Takes it off the queue and tells you |
 | Still running, or no checks yet | any | Keeps waiting |
 | Passed | `BLOCKED` (approval or required check missing) | Keeps waiting; the Details panel says why |
+| Passed | `BEHIND` (branch out of date, when the repo requires up-to-date branches) | Keeps waiting; press `u` to update the branch |
 
 The queue lives in memory, so quitting prwatch clears it.
 

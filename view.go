@@ -16,8 +16,10 @@ const (
 	red     = "\x1b[31m"
 	green   = "\x1b[32m"
 	yellow  = "\x1b[33m"
+	magenta = "\x1b[35m"
 	cyan    = "\x1b[36m"
 	selBlue = "\x1b[1;37;44m" // selected line in the focused panel
+	emptyBg = "\x1b[37;100m"  // unused part of the quota meter
 )
 
 var icons = map[string]string{"pass": green + "✓" + reset, "fail": red + "✗" + reset, "pending": yellow + "●" + reset}
@@ -153,11 +155,15 @@ func (m *model) prLines(vis []row) (lines []string, sel int) {
 		if i == m.cursor {
 			sel = len(lines)
 		}
-		tag := ""
-		if r.State != "OPEN" {
+		var tag string
+		switch {
+		case r.State != "OPEN":
 			tag = dim + "[" + strings.ToLower(r.State) + "] " + reset
-		} else if m.queue[r.key] {
+		case m.queue[r.key]:
 			tag = yellow + "[queued] " + reset
+		}
+		if r.State == "OPEN" && r.MergeStateStatus == "BEHIND" {
+			tag += magenta + "[behind] " + reset
 		}
 		lines = append(lines, fmt.Sprintf("  %s %s#%d%s %s%s", icons[ci(r.StatusCheckRollup)], cyan, r.Number, reset, tag, r.Title))
 	}
@@ -198,6 +204,9 @@ func (m *model) details(vis []row) []string {
 		}
 		lines = append(lines, yellow+msg+reset)
 	}
+	if r.MergeStateStatus == "BEHIND" {
+		lines = append(lines, magenta+"branch is behind "+r.BaseRefName+": press u to update it"+reset)
+	}
 	lines = append(lines, dim+r.URL+reset, "")
 	for _, c := range r.StatusCheckRollup {
 		lines = append(lines, icons[checkStatus(c)]+" "+cmp.Or(c.Name, c.Context))
@@ -219,9 +228,9 @@ func (m *model) keyBar() string {
 	case m.watching:
 		left = keys("↑↓", "move", "⏎", "filter PRs", "←→", "panels", "a", "add", "d", "remove", "b", "org", "r", "refresh", "q", "quit")
 	case m.filter != (filter{}):
-		left = keys("↑↓", "move", "←→", "panels", "m", "merge when green", "o", "open", "esc", "show all", "a", "add", "r", "refresh", "q", "quit")
+		left = keys("↑↓", "move", "←→", "panels", "m", "merge when green", "u", "update branch", "o", "open", "esc", "show all", "a", "add", "r", "refresh", "q", "quit")
 	default:
-		left = keys("↑↓", "move", "←→", "panels", "m", "merge when green", "o", "open", "a", "add", "b", "org", "r", "refresh", "q", "quit")
+		left = keys("↑↓", "move", "←→", "panels", "m", "merge when green", "u", "update branch", "o", "open", "a", "add", "b", "org", "r", "refresh", "q", "quit")
 	}
 	if right == "" {
 		right = m.syncStatus()
@@ -242,11 +251,36 @@ func (m *model) syncStatus() string {
 	if m.rate.limit == 0 {
 		return status
 	}
-	quota := fmt.Sprintf("%sapi %d/%d%s", dim, m.rate.remaining, m.rate.limit, reset)
+	width := 14
+	if m.width >= 100 {
+		width = 20
+	}
+	quota := dim + "API " + reset + quotaBar(m.rate, width)
 	if m.rate.remaining < m.rate.limit/10 { // running low: say when it comes back
-		quota = fmt.Sprintf("%sapi %d/%d, resets %s%s", red, m.rate.remaining, m.rate.limit, m.rate.reset.Format("15:04"), reset)
+		quota += red + " resets " + m.rate.reset.Format("15:04") + reset
 	}
 	return quota + dim + " · " + reset + status
+}
+
+// quotaBar draws the API quota as a meter width cells wide: the used share filled in a color
+// that goes green, yellow, then red as the quota runs out, the rest empty, with the numbers on top.
+func quotaBar(r rate, width int) string {
+	used := r.limit - r.remaining
+	fill := min(width, used*width/r.limit)
+	if used > 0 {
+		fill = max(fill, 1)
+	}
+	color := "\x1b[30;42m"
+	switch {
+	case r.remaining < r.limit/10:
+		color = "\x1b[30;41m"
+	case r.remaining < r.limit/2:
+		color = "\x1b[30;43m"
+	}
+	text := []rune(ansi.Truncate(fmt.Sprintf("%d/%d used", used, r.limit), width, ""))
+	pad := (width - len(text)) / 2
+	cells := []rune(strings.Repeat(" ", pad) + string(text) + strings.Repeat(" ", width-pad-len(text)))
+	return color + string(cells[:fill]) + emptyBg + string(cells[fill:]) + reset
 }
 
 func keys(pairs ...string) string {

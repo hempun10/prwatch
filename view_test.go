@@ -1,6 +1,7 @@
 package main
 
 import (
+	"fmt"
 	"strings"
 	"testing"
 	"time"
@@ -36,6 +37,31 @@ func TestViewFitsTerminal(t *testing.T) {
 		}
 		if !strings.Contains(m.View(), selBlue) {
 			t.Errorf("%v: selected PR scrolled off screen", size)
+		}
+	}
+}
+
+func TestQuotaBar(t *testing.T) {
+	cases := []struct {
+		remaining int
+		color     string
+		fill      int // colored cells out of 20
+	}{
+		{5000, "42m", 0},  // nothing used
+		{4900, "42m", 1},  // a little used still shows
+		{2500, "42m", 10}, // half used
+		{2000, "43m", 12}, // over half: yellow
+		{100, "41m", 19},  // almost out: red
+	}
+	for _, c := range cases {
+		bar := quotaBar(rate{limit: 5000, remaining: c.remaining}, 20)
+		colored, _, _ := strings.Cut(bar, emptyBg)
+		if got := ansi.StringWidth(colored); got != c.fill {
+			t.Errorf("remaining %d: %d colored cells, want %d", c.remaining, got, c.fill)
+		}
+		if ansi.StringWidth(bar) != 20 || !strings.Contains(bar, c.color) ||
+			!strings.Contains(ansi.Strip(bar), fmt.Sprintf("%d/5000 used", 5000-c.remaining)) {
+			t.Errorf("remaining %d: bar %q", c.remaining, bar)
 		}
 	}
 }
