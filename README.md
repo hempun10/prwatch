@@ -20,6 +20,20 @@ A lazygit-style terminal UI for your GitHub pull requests. Watch your repos and 
 - [GitHub CLI](https://cli.github.com/) (`gh`), logged in. prwatch makes every GitHub call through it, so it uses your existing login.
 - macOS for desktop notifications. Everything else works on Linux too; notifications are just skipped.
 
+## Install
+
+Download the file for your system from the [latest release](https://github.com/hempun10/prwatch/releases/latest), then on macOS or Linux:
+
+```sh
+tar -xzf prwatch_*_<os>_<arch>.tar.gz
+sudo mv prwatch_*_<os>_<arch>/prwatch /usr/local/bin/
+prwatch
+```
+
+On macOS, if a browser download is blocked as coming from an "unverified developer", run `xattr -d com.apple.quarantine /usr/local/bin/prwatch` once. On Windows, unzip and run `prwatch.exe` in Windows Terminal.
+
+With Go installed you can instead run `go install github.com/hempun10/prwatch@latest`.
+
 ## Local setup
 
 ```sh
@@ -117,5 +131,13 @@ go build -o bin/prwatch .     # build into bin/ (ignored by git)
 | `targets.go` | Reading repo and PR names and links |
 | `model.go` | App state: polling, the merge queue, keys, the watch list |
 | `view.go` | Drawing the panels and the key bar |
+
+### Releasing
+
+Push a version tag and GitHub Actions tests, builds and publishes the release with binaries for macOS, Linux and Windows (`.github/workflows/release.yml`):
+
+```sh
+git tag v0.2.0 && git push origin v0.2.0
+```
 
 Built with [Bubble Tea](https://github.com/charmbracelet/bubbletea).
